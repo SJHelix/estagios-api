@@ -22,6 +22,7 @@ from fastapi import (
 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -60,6 +61,7 @@ settings = get_settings()
 
 INDEX_FILE = Path(__file__).resolve().parent.parent / "index.html"
 LOGIN_FILE = Path(__file__).resolve().parent.parent / "login.html"
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 app = FastAPI(
     title="Estágios API",
@@ -67,6 +69,14 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+if STATIC_DIR.exists():
+    app.mount(
+        "/static",
+        StaticFiles(directory=STATIC_DIR),
+        name="static",
+    )
 
 
 if settings.allowed_origins:
@@ -203,7 +213,7 @@ def _login_page(
 
     if error:
         error_html = (
-            '<p class="error" role="alert">'
+            '<p class="login-error" role="alert">'
             + error
             + "</p>"
         )
