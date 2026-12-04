@@ -37,12 +37,6 @@ class ImportRequest(BaseModel):
         max_length=200,
     )
 
-    location: str = Field(
-        default="Brasil",
-        min_length=2,
-        max_length=120,
-    )
-
     page: int = Field(
         default=1,
         ge=1,

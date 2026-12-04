@@ -34,7 +34,7 @@ class Internship(Base):
     source: Mapped[str] = mapped_column(
         String(40),
         nullable=False,
-        default="jooble",
+        default="ciee",
     )
 
     source_id: Mapped[str] = mapped_column(

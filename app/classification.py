@@ -17,13 +17,17 @@ def normalize(value: str) -> str:
 def classify_modality(text: str) -> str:
     value = normalize(text)
 
-    if any(term in value for term in ("hibrido", "hybrid")):
+    if any(
+        term in value
+        for term in ("hibrido", "hibrida", "hybrid")
+    ):
         return "hibrido"
 
     if any(
         term in value
         for term in (
             "remoto",
+            "remota",
             "remote",
             "home office",
             "work from home",

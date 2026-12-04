@@ -26,8 +26,12 @@ from app.classification import (
 
 from app.config import get_settings
 from app.database import Base, engine, get_db
-from app.jooble import JoobleError, search_jobs
 from app.models import Internship
+from app.providers import ProviderError, get_providers
+from app.providers.utils import (
+    is_target_location,
+    state_abbreviation,
+)
 
 from app.schemas import (
     ImportRequest,
@@ -87,7 +91,7 @@ def health():
 )
 def list_internships(
     db: Annotated[Session, Depends(get_db)],
-    cidade: str | None = None,
+    cidade: str | None = settings.target_city,
     modalidade: str | None = Query(
         default=None,
         pattern="^(presencial|hibrido|remoto|nao_informado)$",
@@ -183,22 +187,37 @@ def statistics(
     db: Annotated[Session, Depends(get_db)],
 ):
 
+    location_filter = or_(
+        Internship.city.ilike(
+            f"%{settings.target_city}%"
+        ),
+        Internship.location.ilike(
+            f"%{settings.target_city}%"
+        ),
+    )
+
     total = db.scalar(
-        select(func.count()).select_from(Internship)
+        select(func.count())
+        .select_from(Internship)
+        .where(location_filter)
     ) or 0
 
     by_modality = db.execute(
         select(
             Internship.modality,
             func.count(),
-        ).group_by(Internship.modality)
+        )
+        .where(location_filter)
+        .group_by(Internship.modality)
     ).all()
 
     by_area = db.execute(
         select(
             Internship.area,
             func.count(),
-        ).group_by(Internship.area)
+        )
+        .where(location_filter)
+        .group_by(Internship.area)
     ).all()
 
     return {
@@ -237,18 +256,39 @@ async def import_internships(
             detail="Token administrativo inválido.",
         )
 
-    try:
-        jobs = await search_jobs(
-            payload.keywords,
-            payload.location,
-            payload.page,
-        )
+    jobs: list[dict] = []
+    provider_errors: list[str] = []
 
-    except JoobleError as exc:
+    for provider in get_providers():
+        try:
+            jobs.extend(
+                await provider.search(
+                    payload.keywords,
+                    payload.page,
+                )
+            )
+
+        except ProviderError as exc:
+            provider_errors.append(
+                f"{provider.name}: {exc}"
+            )
+
+    if not jobs and provider_errors:
         raise HTTPException(
             status_code=502,
-            detail=str(exc),
-        ) from exc
+            detail=(
+                "Não foi possível consultar as fontes: "
+                + "; ".join(provider_errors)
+            ),
+        )
+
+    # Evita duplicidade quando mais de uma fonte retorna a mesma vaga.
+    jobs = list(
+        {
+            (job.get("source"), job.get("source_id")): job
+            for job in jobs
+        }.values()
+    )
 
     inserted = 0
     updated = 0
@@ -257,9 +297,25 @@ async def import_internships(
     try:
         for job in jobs:
 
-            city, state_name = split_location(
-                job.get("location")
-            )
+            city = job.get("city")
+            state_name = job.get("state")
+
+            if not city or not state_name:
+                city, state_name = split_location(
+                    job.get("location")
+                )
+
+            state_name = state_abbreviation(state_name)
+
+            if not is_target_location(
+                city,
+                state_name,
+                job.get("location"),
+                settings.target_city,
+                settings.target_state,
+            ):
+                skipped += 1
+                continue
 
             classification_text = " ".join(
                 filter(
@@ -275,13 +331,20 @@ async def import_internships(
             job["city"] = city
             job["state"] = state_name
 
-            job["modality"] = classify_modality(
-                classification_text
+            job["modality"] = (
+                job.get("modality")
+                or classify_modality(classification_text)
             )
 
-            job["area"] = classify_area(
-                classification_text
+            area = (
+                job.get("area")
+                or classify_area(job.get("title") or "")
             )
+
+            if area == "nao_informado":
+                area = classify_area(classification_text)
+
+            job["area"] = area
 
             existing = db.scalar(
                 select(Internship).where(
@@ -310,10 +373,24 @@ async def import_internships(
             detail="Falha ao salvar as vagas no banco de dados.",
         ) from exc
 
+    message = "Importação concluída."
+
+    if provider_errors:
+        message += (
+            " Falhas parciais: "
+            + "; ".join(provider_errors)
+        )
+
+    elif not jobs:
+        message = (
+            "Nenhuma vaga encontrada em "
+            f"{settings.target_city}/{settings.target_state}."
+        )
+
     return ImportResult(
         received=len(jobs),
         inserted=inserted,
         updated=updated,
         skipped=skipped,
-        message="Importação concluída.",
-  )
+        message=message,
+    )
