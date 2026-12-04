@@ -7,6 +7,10 @@ class Settings(BaseSettings):
     database_url: str
     admin_token: str
 
+    # Painel - protegido por HTTP Basic. Defina no ambiente do deploy.
+    panel_user: str = ""
+    panel_password: str = ""
+
     # Localização fixa da busca. A API só coleta estágios nessa cidade/UF.
     target_city: str = "João Pessoa"
     target_state: str = "PB"

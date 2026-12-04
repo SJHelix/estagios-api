@@ -1,7 +1,9 @@
+import base64
 import hmac
 import math
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import (
@@ -10,10 +12,12 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Request,
     status,
 )
 
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -38,6 +42,7 @@ from app.schemas import (
     ImportResult,
     InternshipOut,
     InternshipPage,
+    SyncResult,
 )
 
 
@@ -48,6 +53,8 @@ async def lifespan(_: FastAPI):
 
 
 settings = get_settings()
+
+INDEX_FILE = Path(__file__).resolve().parent.parent / "index.html"
 
 app = FastAPI(
     title="Estágios API",
@@ -70,13 +77,101 @@ if settings.allowed_origins:
     )
 
 
+PANEL_REALM = 'Basic realm="Painel Estagios API"'
+
+
+def _panel_unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Usuário ou senha do painel inválidos.",
+        headers={"WWW-Authenticate": PANEL_REALM},
+    )
+
+
+def _require_panel_auth(request: Request) -> None:
+    user = settings.panel_user
+    password = settings.panel_password
+
+    if not user or not password:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Painel não configurado. Defina PANEL_USER e "
+                "PANEL_PASSWORD nas variáveis de ambiente."
+            ),
+        )
+
+    scheme, _, value = request.headers.get(
+        "authorization",
+        "",
+    ).partition(" ")
+
+    if scheme.lower() != "basic" or not value:
+        raise _panel_unauthorized()
+
+    try:
+        decoded = base64.b64decode(
+            value,
+            validate=True,
+        ).decode("utf-8")
+
+    except ValueError as exc:
+        raise _panel_unauthorized() from exc
+
+    username, separator, supplied_password = decoded.partition(":")
+
+    if not separator:
+        raise _panel_unauthorized()
+
+    # Compara sempre os dois campos para não vazar qual deles falhou.
+    user_ok = hmac.compare_digest(username, user)
+    password_ok = hmac.compare_digest(
+        supplied_password,
+        password,
+    )
+
+    if not (user_ok and password_ok):
+        raise _panel_unauthorized()
+
+
 @app.get("/", tags=["Geral"])
-def root():
+def root(request: Request):
+    accept = request.headers.get("accept", "")
+
+    # Navegador recebe o painel; clientes de API continuam recebendo JSON.
+    if "text/html" in accept:
+        return dashboard(request)
+
     return {
         "name": "Estágios API",
         "version": "1.0.0",
         "docs": "/docs",
+        "painel": "/painel",
     }
+
+
+@app.get(
+    "/painel",
+    response_class=HTMLResponse,
+    include_in_schema=False,
+)
+@app.get(
+    "/index.html",
+    response_class=HTMLResponse,
+    include_in_schema=False,
+)
+def dashboard(request: Request):
+    _require_panel_auth(request)
+
+    if not INDEX_FILE.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="index.html não encontrado.",
+        )
+
+    return HTMLResponse(
+        INDEX_FILE.read_text(encoding="utf-8")
+    )
 
 
 @app.get("/health", tags=["Geral"])
@@ -233,6 +328,259 @@ def statistics(
     }
 
 
+def _require_admin(admin_token: str | None) -> None:
+    if not admin_token or not hmac.compare_digest(
+        admin_token,
+        settings.admin_token,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token administrativo inválido.",
+        )
+
+
+def _prepare_jobs(
+    jobs: list[dict],
+) -> tuple[list[dict], int]:
+    # Evita duplicidade quando mais de uma fonte retorna a mesma vaga.
+    unique_jobs = list(
+        {
+            (job.get("source"), job.get("source_id")): job
+            for job in jobs
+        }.values()
+    )
+
+    prepared: list[dict] = []
+    skipped = 0
+
+    for job in unique_jobs:
+        city = job.get("city")
+        state_name = job.get("state")
+
+        if not city or not state_name:
+            city, state_name = split_location(
+                job.get("location")
+            )
+
+        state_name = state_abbreviation(state_name)
+
+        if not is_target_location(
+            city,
+            state_name,
+            job.get("location"),
+            settings.target_city,
+            settings.target_state,
+        ):
+            skipped += 1
+            continue
+
+        classification_text = " ".join(
+            filter(
+                None,
+                [
+                    job.get("title"),
+                    job.get("description"),
+                    job.get("location"),
+                ],
+            )
+        )
+
+        job["city"] = city
+        job["state"] = state_name
+
+        job["modality"] = (
+            job.get("modality")
+            or classify_modality(classification_text)
+        )
+
+        area = (
+            job.get("area")
+            or classify_area(job.get("title") or "")
+        )
+
+        if area == "nao_informado":
+            area = classify_area(classification_text)
+
+        job["area"] = area
+
+        prepared.append(job)
+
+    return prepared, skipped
+
+
+def _synced_job(
+    item: Internship,
+    job: dict,
+    is_new: bool,
+) -> dict:
+    return {
+        "id": item.id,
+        "source": job["source"],
+        "source_id": job["source_id"],
+        "title": job["title"],
+        "company": job.get("company"),
+        "location": job.get("location"),
+        "city": job.get("city"),
+        "state": job.get("state"),
+        "modality": job["modality"],
+        "area": job["area"],
+        "description": job.get("description"),
+        "salary": job.get("salary"),
+        "url": job["url"],
+        "published_at": job.get("published_at"),
+        "status": "novo" if is_new else "atualizado",
+    }
+
+
+async def _sync_jobs(
+    db: Session,
+    keywords: str,
+    page: int,
+    sources: list[str] | None,
+) -> dict:
+    try:
+        providers = get_providers(sources)
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        ) from exc
+
+    provider_names = [provider.name for provider in providers]
+
+    jobs: list[dict] = []
+    provider_errors: list[str] = []
+    succeeded = 0
+
+    for provider in providers:
+        try:
+            jobs.extend(
+                await provider.search(keywords, page)
+            )
+            succeeded += 1
+
+        except ProviderError as exc:
+            provider_errors.append(
+                f"{provider.name}: {exc}"
+            )
+
+    if not succeeded and provider_errors:
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Não foi possível consultar as fontes: "
+                + "; ".join(provider_errors)
+            ),
+        )
+
+    prepared, skipped = _prepare_jobs(jobs)
+
+    inserted = 0
+    updated = 0
+
+    saved: list[tuple[Internship, dict, bool]] = []
+
+    try:
+        for job in prepared:
+            existing = db.scalar(
+                select(Internship).where(
+                    Internship.source == job["source"],
+                    Internship.source_id == job["source_id"],
+                )
+            )
+
+            if existing:
+                for key, value in job.items():
+                    setattr(existing, key, value)
+
+                saved.append((existing, job, False))
+                updated += 1
+
+            else:
+                item = Internship(**job)
+                db.add(item)
+
+                saved.append((item, job, True))
+                inserted += 1
+
+        db.flush()
+
+        items = [
+            _synced_job(item, job, is_new)
+            for item, job, is_new in saved
+        ]
+
+        db.commit()
+
+    except Exception as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Falha ao salvar as vagas no banco de dados.",
+        ) from exc
+
+    message = "Busca concluída."
+
+    if provider_errors:
+        message += (
+            " Falhas parciais: "
+            + "; ".join(provider_errors)
+        )
+
+    elif not prepared:
+        message = (
+            "Nenhuma vaga encontrada em "
+            f"{settings.target_city}/{settings.target_state}."
+        )
+
+    return {
+        "keywords": keywords,
+        "sources": provider_names,
+        "received": len(prepared) + skipped,
+        "inserted": inserted,
+        "updated": updated,
+        "skipped": skipped,
+        "errors": provider_errors,
+        "items": items,
+        "message": message,
+    }
+
+
+@app.get("/fontes", tags=["Busca"])
+def list_sources():
+    return {
+        "fontes": [
+            provider.name
+            for provider in get_providers()
+        ]
+    }
+
+
+@app.post(
+    "/admin/buscar",
+    response_model=SyncResult,
+    tags=["Admin"],
+)
+async def search_and_sync(
+    payload: ImportRequest,
+    db: Annotated[Session, Depends(get_db)],
+    admin_token: Annotated[
+        str | None,
+        Header(alias="X-Admin-Token"),
+    ] = None,
+):
+    _require_admin(admin_token)
+
+    return await _sync_jobs(
+        db,
+        payload.keywords,
+        payload.page,
+        payload.sources,
+    )
+
+
 @app.post(
     "/admin/importar",
     response_model=ImportResult,
@@ -246,151 +594,19 @@ async def import_internships(
         Header(alias="X-Admin-Token"),
     ] = None,
 ):
+    _require_admin(admin_token)
 
-    if not admin_token or not hmac.compare_digest(
-        admin_token,
-        settings.admin_token,
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token administrativo inválido.",
-        )
-
-    jobs: list[dict] = []
-    provider_errors: list[str] = []
-
-    for provider in get_providers():
-        try:
-            jobs.extend(
-                await provider.search(
-                    payload.keywords,
-                    payload.page,
-                )
-            )
-
-        except ProviderError as exc:
-            provider_errors.append(
-                f"{provider.name}: {exc}"
-            )
-
-    if not jobs and provider_errors:
-        raise HTTPException(
-            status_code=502,
-            detail=(
-                "Não foi possível consultar as fontes: "
-                + "; ".join(provider_errors)
-            ),
-        )
-
-    # Evita duplicidade quando mais de uma fonte retorna a mesma vaga.
-    jobs = list(
-        {
-            (job.get("source"), job.get("source_id")): job
-            for job in jobs
-        }.values()
+    result = await _sync_jobs(
+        db,
+        payload.keywords,
+        payload.page,
+        payload.sources,
     )
 
-    inserted = 0
-    updated = 0
-    skipped = 0
-
-    try:
-        for job in jobs:
-
-            city = job.get("city")
-            state_name = job.get("state")
-
-            if not city or not state_name:
-                city, state_name = split_location(
-                    job.get("location")
-                )
-
-            state_name = state_abbreviation(state_name)
-
-            if not is_target_location(
-                city,
-                state_name,
-                job.get("location"),
-                settings.target_city,
-                settings.target_state,
-            ):
-                skipped += 1
-                continue
-
-            classification_text = " ".join(
-                filter(
-                    None,
-                    [
-                        job.get("title"),
-                        job.get("description"),
-                        job.get("location"),
-                    ],
-                )
-            )
-
-            job["city"] = city
-            job["state"] = state_name
-
-            job["modality"] = (
-                job.get("modality")
-                or classify_modality(classification_text)
-            )
-
-            area = (
-                job.get("area")
-                or classify_area(job.get("title") or "")
-            )
-
-            if area == "nao_informado":
-                area = classify_area(classification_text)
-
-            job["area"] = area
-
-            existing = db.scalar(
-                select(Internship).where(
-                    Internship.source == job["source"],
-                    Internship.source_id == job["source_id"],
-                )
-            )
-
-            if existing:
-                for key, value in job.items():
-                    setattr(existing, key, value)
-
-                updated += 1
-
-            else:
-                db.add(Internship(**job))
-                inserted += 1
-
-        db.commit()
-
-    except Exception as exc:
-        db.rollback()
-
-        raise HTTPException(
-            status_code=500,
-            detail="Falha ao salvar as vagas no banco de dados.",
-        ) from exc
-
-    message = "Importação concluída."
-
-    if provider_errors:
-        message += (
-            " Falhas parciais: "
-            + "; ".join(provider_errors)
-        )
-
-    elif not jobs:
-        message = (
-            "Nenhuma vaga encontrada em "
-            f"{settings.target_city}/{settings.target_state}."
-        )
-
     return ImportResult(
-        received=len(jobs),
-        inserted=inserted,
-        updated=updated,
-        skipped=skipped,
-        message=message,
+        received=result["received"],
+        inserted=result["inserted"],
+        updated=result["updated"],
+        skipped=result["skipped"],
+        message=result["message"],
     )

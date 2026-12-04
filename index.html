@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel de Estágios — João Pessoa</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-2: #0d1524;
+      --card: rgba(255, 255, 255, 0.045);
+      --card-strong: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.10);
+      --text: #e8eefc;
+      --muted: #93a2bd;
+      --accent: #34d399;
+      --accent-2: #38bdf8;
+      --warning: #fbbf24;
+      --danger: #f87171;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { min-height: 100%; }
+
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+        Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(1100px 600px at 10% -10%, rgba(52, 211, 153, 0.14), transparent 60%),
+        radial-gradient(900px 500px at 100% 0%, rgba(56, 189, 248, 0.13), transparent 55%),
+        linear-gradient(180deg, var(--bg), var(--bg-2) 70%, var(--bg));
+      min-height: 100vh;
+    }
+
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .page {
+      width: min(1200px, 100% - 32px);
+      margin: 0 auto;
+      padding: 32px 0 64px;
+    }
+
+    header.hero {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 26px;
+    }
+
+    .brand h1 {
+      margin: 0 0 6px;
+      font-size: clamp(1.5rem, 3vw, 2.2rem);
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 14px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .status.checking .dot {
+      background: var(--warning);
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    .status.online .dot {
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    .status.offline .dot { background: var(--danger); }
+
+    .config-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 26px;
+      flex-wrap: wrap;
+    }
+
+    .config-bar input {
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    input, select, button, textarea {
+      font: inherit;
+      color: var(--text);
+    }
+
+    input, select {
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 11px 13px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    input:focus, select:focus {
+      border-color: rgba(52, 211, 153, 0.6);
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.12);
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card-strong);
+      border-radius: 11px;
+      padding: 11px 16px;
+      font-weight: 600;
+      transition: transform 0.12s, background 0.15s, border-color 0.15s;
+    }
+
+    button:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.13);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    button:active:not(:disabled) { transform: translateY(1px); }
+
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    button.primary {
+      background: linear-gradient(135deg, #34d399, #22d3ee);
+      color: #032019;
+      border: none;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #4ade80, #38bdf8);
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 14px;
+      margin-bottom: 26px;
+    }
+
+    .stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+
+    .stat .label {
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 8px;
+    }
+
+    .stat .value {
+      font-size: 1.9rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+
+    .stat.remote .value { color: var(--accent-2); }
+    .stat.hybrid .value { color: var(--warning); }
+    .stat.presential .value { color: var(--accent); }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 22px;
+    }
+
+    .panel h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      letter-spacing: -0.01em;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chip {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .chip strong { color: var(--text); }
+
+    .filters {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr auto auto;
+      gap: 10px;
+    }
+
+    @media (max-width: 820px) {
+      .filters { grid-template-columns: 1fr 1fr; }
+      .filters .wide { grid-column: 1 / -1; }
+    }
+
+    .jobs {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 16px;
+      min-height: 120px;
+    }
+
+    .job {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      transition: transform 0.15s, border-color 0.15s, background 0.15s;
+    }
+
+    .job:hover {
+      transform: translateY(-2px);
+      border-color: rgba(52, 211, 153, 0.35);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .job-top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+    }
+
+    .badge.presencial { color: var(--accent); border-color: rgba(52, 211, 153, 0.35); }
+    .badge.remoto { color: var(--accent-2); border-color: rgba(56, 189, 248, 0.35); }
+    .badge.hibrido { color: var(--warning); border-color: rgba(251, 191, 36, 0.35); }
+
+    .job h3 {
+      margin: 0;
+      font-size: 1.02rem;
+      line-height: 1.35;
+      letter-spacing: -0.01em;
+    }
+
+    .job .company {
+      margin: 0;
+      color: var(--text);
+      font-size: 0.9rem;
+      opacity: 0.9;
+    }
+
+    .job .meta {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .job .salary {
+      margin: 0;
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+
+    .job-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .source {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .btn-link {
+      font-weight: 700;
+      font-size: 0.85rem;
+      white-space: nowrap;
+    }
+
+    .pagination {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 22px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .empty {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      min-height: 160px;
+      color: var(--muted);
+      text-align: center;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 26px;
+    }
+
+    .empty.error { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); }
+
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border: 3px solid rgba(255, 255, 255, 0.14);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      flex: none;
+    }
+
+    .spinner.big {
+      width: 60px;
+      height: 60px;
+      border-width: 5px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+
+    .job-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .job-actions button {
+      padding: 6px 11px;
+      font-size: 0.8rem;
+    }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 110;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(4, 8, 15, 0.8);
+      backdrop-filter: blur(6px);
+    }
+
+    .modal.hidden { display: none; }
+
+    .modal-card {
+      width: min(680px, 100%);
+      max-height: min(82vh, 760px);
+      overflow: auto;
+      background: #0d1524;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .modal-head h3 {
+      margin: 0 0 4px;
+      font-size: 1.15rem;
+      line-height: 1.35;
+    }
+
+    .modal-close {
+      padding: 7px 11px;
+      font-size: 1rem;
+      line-height: 1;
+      flex: none;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .detail-item {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
+    }
+
+    .detail-item .label {
+      display: block;
+      color: var(--muted);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      margin-bottom: 5px;
+    }
+
+    .detail-item .value {
+      font-size: 0.9rem;
+      overflow-wrap: anywhere;
+    }
+
+    .description {
+      white-space: pre-wrap;
+      color: var(--muted);
+      line-height: 1.65;
+      font-size: 0.9rem;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(4, 8, 15, 0.82);
+      backdrop-filter: blur(7px);
+      transition: opacity 0.35s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .overlay-card {
+      width: min(420px, 100%);
+      text-align: center;
+      background: rgba(13, 21, 36, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 38px 28px;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+    }
+
+    .overlay-card .spinner { margin: 0 auto 22px; }
+
+    .overlay-card h2 {
+      margin: 0 0 8px;
+      font-size: 1.2rem;
+    }
+
+    .overlay-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    .overlay-link {
+      margin-top: 16px;
+      background: transparent;
+      border-color: var(--border);
+      color: var(--muted);
+      font-size: 0.82rem;
+      padding: 8px 13px;
+    }
+
+    .overlay-error { margin-top: 20px; }
+    .overlay-error.hidden { display: none; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%) translateY(20px);
+      background: #1b2537;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 18px;
+      font-size: 0.88rem;
+      color: var(--text);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s, transform 0.25s;
+      z-index: 120;
+      max-width: min(560px, calc(100% - 32px));
+    }
+
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast.error { border-color: rgba(248, 113, 113, 0.5); }
+    .toast.success { border-color: rgba(52, 211, 153, 0.5); }
+
+    .footer {
+      margin-top: 34px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="overlay" id="overlay">
+    <div class="overlay-card">
+      <div class="spinner big" id="overlay-spinner"></div>
+      <h2 id="overlay-title">Acordando o serviço...</h2>
+      <p id="overlay-detail">O servidor pode estar em sleep. Tentando conectar...</p>
+      <button class="overlay-link" id="change-url-btn" type="button">
+        Alterar URL da API
+      </button>
+      <div class="overlay-error hidden" id="overlay-error">
+        <button class="primary" id="retry-btn" type="button">Tentar novamente</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page">
+    <header class="hero">
+      <div class="brand">
+        <h1>Painel de Estágios — João Pessoa</h1>
+        <p>Teste da API: saúde, estatísticas, vagas e detalhes.</p>
+      </div>
+      <div class="status checking" id="status">
+        <span class="dot"></span>
+        <span id="status-text">Verificando...</span>
+      </div>
+    </header>
+
+    <div class="config-bar">
+      <input id="base-input" type="url" spellcheck="false"
+        placeholder="URL da API (ex.: https://sua-api.onrender.com)" />
+      <button class="primary" id="connect-btn" type="button">Conectar</button>
+      <button id="refresh-btn" type="button">Atualizar dados</button>
+    </div>
+
+    <section class="stats" id="stats">
+      <div class="stat">
+        <div class="label">Total de vagas</div>
+        <div class="value" id="stat-total">—</div>
+      </div>
+      <div class="stat presential">
+        <div class="label">Presenciais</div>
+        <div class="value" id="stat-presencial">—</div>
+      </div>
+      <div class="stat remote">
+        <div class="label">Remotas</div>
+        <div class="value" id="stat-remoto">—</div>
+      </div>
+      <div class="stat hybrid">
+        <div class="label">Híbridas</div>
+        <div class="value" id="stat-hibrido">—</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Vagas por área</h2>
+      <div class="chips" id="area-chips">
+        <span class="chip">Carregando...</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Filtros</h2>
+      <form class="filters" id="filters">
+        <input class="wide" id="search-input" type="search"
+          placeholder="Buscar por título, empresa ou descrição" />
+        <input id="area-input" type="text" placeholder="Área (ex.: direito)" />
+        <select id="modality-select">
+          <option value="">Todas as modalidades</option>
+          <option value="presencial">Presencial</option>
+          <option value="hibrido">Híbrido</option>
+          <option value="remoto">Remoto</option>
+          <option value="nao_informado">Não informado</option>
+        </select>
+        <button class="primary" type="submit">Filtrar</button>
+        <button type="button" id="clear-btn">Limpar</button>
+      </form>
+    </section>
+
+    <section class="jobs" id="jobs">
+      <div class="empty">
+        <div class="spinner"></div>
+        <p>Aguardando conexão com a API...</p>
+      </div>
+    </section>
+
+    <nav class="pagination" id="pagination"></nav>
+
+    <p class="footer">
+      Endpoints usados: <strong>/health</strong>, <strong>/estatisticas</strong>,
+      <strong>/vagas</strong> e <strong>/vagas/&#123;id&#125;</strong>.
+      Se abrir este arquivo direto no navegador, informe a URL da API.
+    </p>
+  </div>
+
+  <div class="modal hidden" id="modal">
+    <div class="modal-card" role="dialog" aria-modal="true"
+      aria-labelledby="modal-title">
+      <div class="modal-head">
+        <div>
+          <h3 id="modal-title">Detalhes da vaga</h3>
+          <p class="meta" id="modal-subtitle"></p>
+        </div>
+        <button class="modal-close" id="modal-close" type="button"
+          aria-label="Fechar">✕</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const els = {
+      overlay: document.getElementById("overlay"),
+      overlaySpinner: document.getElementById("overlay-spinner"),
+      overlayTitle: document.getElementById("overlay-title"),
+      overlayDetail: document.getElementById("overlay-detail"),
+      overlayError: document.getElementById("overlay-error"),
+      retryBtn: document.getElementById("retry-btn"),
+      changeUrlBtn: document.getElementById("change-url-btn"),
+      status: document.getElementById("status"),
+      statusText: document.getElementById("status-text"),
+      baseInput: document.getElementById("base-input"),
+      connectBtn: document.getElementById("connect-btn"),
+      refreshBtn: document.getElementById("refresh-btn"),
+      statTotal: document.getElementById("stat-total"),
+      statPresencial: document.getElementById("stat-presencial"),
+      statRemoto: document.getElementById("stat-remoto"),
+      statHibrido: document.getElementById("stat-hibrido"),
+      areaChips: document.getElementById("area-chips"),
+      filters: document.getElementById("filters"),
+      searchInput: document.getElementById("search-input"),
+      areaInput: document.getElementById("area-input"),
+      modalitySelect: document.getElementById("modality-select"),
+      clearBtn: document.getElementById("clear-btn"),
+      jobs: document.getElementById("jobs"),
+      pagination: document.getElementById("pagination"),
+      modal: document.getElementById("modal"),
+      modalTitle: document.getElementById("modal-title"),
+      modalSubtitle: document.getElementById("modal-subtitle"),
+      modalBody: document.getElementById("modal-body"),
+      modalClose: document.getElementById("modal-close"),
+      toast: document.getElementById("toast"),
+    };
+
+    const state = {
+      page: 1,
+      pageSize: 12,
+      pages: 0,
+      total: 0,
+      connected: false,
+    };
+
+    const DEFAULT_BASE = location.protocol === "file:"
+      ? "http://localhost:8000"
+      : location.origin;
+
+    let toastTimer = null;
+    let connectToken = 0;
+
+    function getBase() {
+      return (els.baseInput.value || DEFAULT_BASE)
+        .trim()
+        .replace(/\/+$/, "");
+    }
+
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function formatDate(value) {
+      if (!value) return "—";
+
+      const date = new Date(value);
+
+      if (Number.isNaN(date.getTime())) return "—";
+
+      return date.toLocaleDateString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+    }
+
+    function labelize(value) {
+      const labels = {
+        presencial: "Presencial",
+        hibrido: "Híbrido",
+        remoto: "Remoto",
+        nao_informado: "Não informado",
+        administracao: "Administração",
+        tecnologia: "Tecnologia",
+        marketing: "Marketing",
+        direito: "Direito",
+        engenharia: "Engenharia",
+        saude: "Saúde",
+        educacao: "Educação",
+      };
+
+      return labels[value] || String(value || "Não informado")
+        .replace(/_/g, " ")
+        .replace(/^\w/, (c) => c.toUpperCase());
+    }
+
+    function showToast(message, type = "") {
+      els.toast.textContent = message;
+      els.toast.className = `toast show ${type}`.trim();
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        els.toast.className = "toast";
+      }, 5000);
+    }
+
+    function setStatus(kind, text) {
+      els.status.className = `status ${kind}`;
+      els.statusText.textContent = text;
+    }
+
+    function showOverlay(title, detail) {
+      els.overlay.classList.remove("hidden");
+      els.overlaySpinner.style.display = "";
+      els.overlayError.classList.add("hidden");
+      els.overlayTitle.textContent = title;
+      els.overlayDetail.textContent = detail;
+      els.retryBtn.disabled = false;
+    }
+
+    function setOverlayDetail(text) {
+      els.overlayDetail.textContent = text;
+    }
+
+    function hideOverlay() {
+      els.overlay.classList.add("hidden");
+    }
+
+    function showOverlayError() {
+      els.overlaySpinner.style.display = "none";
+      els.overlayTitle.textContent = "Não foi possível acordar o serviço";
+      els.overlayDetail.textContent =
+        "Verifique a URL da API, a conexão e tente novamente.";
+      els.overlayError.classList.remove("hidden");
+    }
+
+    async function apiFetch(path, options = {}) {
+      const { timeout = 15000, ...fetchOptions } = options;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeout);
+
+      try {
+        const response = await fetch(`${getBase()}${path}`, {
+          ...fetchOptions,
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          let message = `HTTP ${response.status}`;
+
+          try {
+            const data = await response.json();
+            if (data && data.detail) {
+              message = typeof data.detail === "string"
+                ? data.detail
+                : JSON.stringify(data.detail);
+            }
+          } catch (error) {
+            // mantém a mensagem HTTP
+          }
+
+          throw new Error(message);
+        }
+
+        return await response.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function connect() {
+      const base = getBase();
+
+      if (!base) {
+        showToast("Informe a URL da API.", "error");
+        return;
+      }
+
+      const runId = ++connectToken;
+
+      localStorage.setItem("estagios_api_base", base);
+      state.connected = false;
+      setStatus("checking", "Acordando...");
+      showOverlay(
+        "Acordando o serviço...",
+        "Se o serviço estiver em sleep, isso pode levar até 1 minuto."
+      );
+
+      const started = Date.now();
+
+      for (let attempt = 1; attempt <= 80; attempt += 1) {
+        if (runId !== connectToken) return;
+
+        const seconds = Math.round((Date.now() - started) / 1000);
+        setOverlayDetail(
+          `Tentativa ${attempt} • ${seconds}s • ${base}`
+        );
+
+        try {
+          await apiFetch("/health", { timeout: 15000 });
+
+          if (runId !== connectToken) return;
+
+          state.connected = true;
+          setStatus("online", "Online");
+          hideOverlay();
+          await loadAll();
+          return;
+        } catch (error) {
+          if (runId !== connectToken) return;
+
+          if (attempt === 80) {
+            state.connected = false;
+            setStatus("offline", "Offline");
+            showOverlayError();
+            showToast("Não foi possível conectar à API.", "error");
+            return;
+          }
+
+          await sleep(3000);
+        }
+      }
+    }
+
+    async function loadAll() {
+      await Promise.allSettled([loadStats(), loadJobs()]);
+    }
+
+    async function loadStats() {
+      try {
+        const data = await apiFetch("/estatisticas");
+        const modalities = data.por_modalidade || {};
+        const areas = data.por_area || {};
+
+        els.statTotal.textContent = data.total_vagas ?? 0;
+        els.statPresencial.textContent = modalities.presencial ?? 0;
+        els.statRemoto.textContent = modalities.remoto ?? 0;
+        els.statHibrido.textContent = modalities.hibrido ?? 0;
+
+        const entries = Object.entries(areas)
+          .sort((a, b) => b[1] - a[1]);
+
+        els.areaChips.innerHTML = entries.length
+          ? entries.map(([area, count]) =>
+              `<span class="chip"><strong>${escapeHtml(labelize(area))}</strong> · ${count}</span>`
+            ).join("")
+          : `<span class="chip">Nenhuma vaga cadastrada ainda.</span>`;
+      } catch (error) {
+        els.areaChips.innerHTML =
+          `<span class="chip">Erro ao carregar estatísticas: ${escapeHtml(error.message)}</span>`;
+      }
+    }
+
+    async function loadJobs() {
+      const params = new URLSearchParams({
+        page: String(state.page),
+        page_size: String(state.pageSize),
+      });
+
+      if (els.searchInput.value.trim()) {
+        params.set("busca", els.searchInput.value.trim());
+      }
+
+      if (els.areaInput.value.trim()) {
+        params.set("area", els.areaInput.value.trim());
+      }
+
+      if (els.modalitySelect.value) {
+        params.set("modalidade", els.modalitySelect.value);
+      }
+
+      els.jobs.innerHTML = `
+        <div class="empty">
+          <div class="spinner"></div>
+          <p>Carregando vagas...</p>
+        </div>
+      `;
+
+      try {
+        const data = await apiFetch(`/vagas?${params.toString()}`);
+        state.total = data.total || 0;
+        state.pages = data.pages || 0;
+
+        if (!data.items || data.items.length === 0) {
+          els.jobs.innerHTML = `
+            <div class="empty">
+              <p>Nenhuma vaga encontrada com esses filtros.</p>
+              <p>Se o banco estiver vazio, as vagas precisam ser importadas pela API.</p>
+            </div>
+          `;
+        } else {
+          els.jobs.innerHTML = data.items.map(renderJob).join("");
+        }
+
+        renderPagination(data);
+      } catch (error) {
+        els.jobs.innerHTML = `
+          <div class="empty error">
+            <p>Erro ao carregar vagas.</p>
+            <p>${escapeHtml(error.message)}</p>
+            <button type="button" id="jobs-retry">Tentar novamente</button>
+          </div>
+        `;
+
+        const retry = document.getElementById("jobs-retry");
+        retry?.addEventListener("click", loadJobs);
+        els.pagination.innerHTML = "";
+      }
+    }
+
+    function renderJob(job) {
+      const modality = job.modality || "nao_informado";
+      const city = [job.city, job.state].filter(Boolean).join(" / ")
+        || job.location
+        || "—";
+
+      const published = job.published_at
+        ? `Publicada em ${formatDate(job.published_at)}`
+        : "Data de publicação não informada";
+
+      return `
+        <article class="job">
+          <div class="job-top">
+            <span class="badge ${escapeHtml(modality)}">${escapeHtml(labelize(modality))}</span>
+            <span class="badge">${escapeHtml(labelize(job.area))}</span>
+          </div>
+          <h3>${escapeHtml(job.title)}</h3>
+          <p class="company">${escapeHtml(job.company || "Empresa não informada")}</p>
+          <p class="meta">📍 ${escapeHtml(city)}</p>
+          <p class="meta">🗓️ ${escapeHtml(published)}</p>
+          ${job.salary ? `<p class="salary">${escapeHtml(job.salary)}</p>` : ""}
+          <div class="job-foot">
+            <span class="source">${escapeHtml(job.source || "fonte")}</span>
+            <div class="job-actions">
+              <button type="button" data-details-id="${job.id}">Detalhes</button>
+              <a class="btn-link" href="${escapeHtml(job.url)}"
+                target="_blank" rel="noopener noreferrer">Ver vaga ↗</a>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderPagination(data) {
+      const page = data.page || 1;
+      const pages = data.pages || 1;
+
+      els.pagination.innerHTML = `
+        <button type="button" data-page="${page - 1}" ${page <= 1 ? "disabled" : ""}>
+          ← Anterior
+        </button>
+        <span>Página ${page} de ${pages} • ${data.total ?? 0} vagas</span>
+        <button type="button" data-page="${page + 1}" ${page >= pages ? "disabled" : ""}>
+          Próxima →
+        </button>
+      `;
+    }
+
+    function renderDetails(job) {
+      const modality = job.modality || "nao_informado";
+      const city = [job.city, job.state].filter(Boolean).join(" / ")
+        || job.location
+        || "—";
+
+      els.modalTitle.textContent = job.title || "Detalhes da vaga";
+      els.modalSubtitle.textContent =
+        job.company || "Empresa não informada";
+
+      const items = [
+        ["Modalidade", labelize(modality)],
+        ["Área", labelize(job.area)],
+        ["Local", city],
+        ["Salário", job.salary || "Não informado"],
+        ["Publicada em", formatDate(job.published_at)],
+        ["Importada em", formatDate(job.imported_at)],
+        ["Fonte", job.source || "—"],
+      ];
+
+      els.modalBody.innerHTML = `
+        <div class="detail-grid">
+          ${items.map(([label, value]) => `
+            <div class="detail-item">
+              <span class="label">${escapeHtml(label)}</span>
+              <span class="value">${escapeHtml(value)}</span>
+            </div>
+          `).join("")}
+        </div>
+        <div class="description">${escapeHtml(job.description || "Sem descrição cadastrada.")}</div>
+        <div class="job-foot" style="margin-top: 16px;">
+          <a class="btn-link" href="${escapeHtml(job.url)}"
+            target="_blank" rel="noopener noreferrer">Abrir vaga original ↗</a>
+        </div>
+      `;
+    }
+
+    async function openDetails(id) {
+      els.modal.classList.remove("hidden");
+      els.modalTitle.textContent = "Carregando vaga...";
+      els.modalSubtitle.textContent = "";
+      els.modalBody.innerHTML = `
+        <div class="empty">
+          <div class="spinner"></div>
+          <p>Buscando detalhes...</p>
+        </div>
+      `;
+
+      try {
+        const job = await apiFetch(`/vagas/${encodeURIComponent(id)}`);
+        renderDetails(job);
+      } catch (error) {
+        els.modalTitle.textContent = "Erro ao carregar a vaga";
+        els.modalSubtitle.textContent = "";
+        els.modalBody.innerHTML = `
+          <div class="empty error">
+            <p>${escapeHtml(error.message)}</p>
+          </div>
+        `;
+      }
+    }
+
+    function closeModal() {
+      els.modal.classList.add("hidden");
+    }
+
+    els.connectBtn.addEventListener("click", connect);
+    els.refreshBtn.addEventListener("click", () => {
+      if (!state.connected) {
+        connect();
+        return;
+      }
+
+      loadAll();
+      showToast("Dados atualizados.", "success");
+    });
+
+    els.retryBtn.addEventListener("click", connect);
+
+    els.filters.addEventListener("submit", (event) => {
+      event.preventDefault();
+      state.page = 1;
+      loadJobs();
+    });
+
+    els.clearBtn.addEventListener("click", () => {
+      els.searchInput.value = "";
+      els.areaInput.value = "";
+      els.modalitySelect.value = "";
+      state.page = 1;
+      loadJobs();
+    });
+
+    els.pagination.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-page]");
+
+      if (!button || button.disabled) return;
+
+      const page = Number(button.dataset.page);
+
+      if (!Number.isFinite(page) || page < 1) return;
+
+      state.page = page;
+      loadJobs();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    els.jobs.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-details-id]");
+
+      if (!button) return;
+
+      openDetails(button.dataset.detailsId);
+    });
+
+    els.modalClose.addEventListener("click", closeModal);
+
+    els.modal.addEventListener("click", (event) => {
+      if (event.target === els.modal) closeModal();
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeModal();
+    });
+
+    const savedBase = localStorage.getItem("estagios_api_base");
+    els.baseInput.value = savedBase || DEFAULT_BASE;
+
+    connect();
+  </script>
+</body>
+</html>

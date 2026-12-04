@@ -1,6 +1,10 @@
 import html
 import json
 
+import pytest
+
+from app.config import get_settings
+from app.providers import get_providers
 from app.providers.adzuna import normalize_job as normalize_adzuna
 from app.providers.bne import (
     extract_jobs,
@@ -308,3 +312,28 @@ def test_format_brl():
     assert format_brl(600) == "R$ 600,00"
     assert format_brl(1045.5) == "R$ 1.045,50"
     assert format_brl(None) is None
+
+
+@pytest.fixture
+def provider_env(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    monkeypatch.setenv("ADMIN_TOKEN", "test")
+    monkeypatch.setenv("BNE_ENABLED", "false")
+    monkeypatch.setenv("ADZUNA_APP_ID", "")
+    monkeypatch.setenv("ADZUNA_APP_KEY", "")
+    monkeypatch.setenv("GREENHOUSE_BOARDS", "")
+
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_get_providers_filters_requested_sources(provider_env):
+    providers = get_providers(["ciee"])
+
+    assert [provider.name for provider in providers] == ["ciee"]
+
+
+def test_get_providers_rejects_unavailable_source(provider_env):
+    with pytest.raises(ValueError, match="Fontes indisponíveis"):
+        get_providers(["adzuna"])
