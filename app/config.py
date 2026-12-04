@@ -14,7 +14,8 @@ class Settings(BaseSettings):
     # Opcional. Se vazio, a assinatura da sessão é derivada da senha.
     panel_session_secret: str = ""
 
-    # Localização fixa da busca. A API só coleta estágios nessa cidade/UF.
+    # Localização fixa para estágios presenciais/híbridos. Vagas
+    # remotas podem vir de qualquer cidade do Brasil.
     target_city: str = "João Pessoa"
     target_state: str = "PB"
 
@@ -24,9 +25,12 @@ class Settings(BaseSettings):
     ciee_timeout_seconds: float = 20.0
 
     # BNE - vitrine pública com data de publicação (não exige chave).
+    # A busca nacional usa HomeOffice=True para trazer vagas remotas
+    # de todo o Brasil, além das presenciais de João Pessoa/PB.
     bne_enabled: bool = True
+    bne_remote_enabled: bool = True
     bne_base_url: str = "https://www.bne.com.br"
-    bne_timeout_seconds: float = 20.0
+    bne_timeout_seconds: float = 30.0
 
     # Adzuna - fonte opcional. Só é ativada quando as duas chaves existem.
     adzuna_app_id: str = ""
@@ -42,7 +46,9 @@ class Settings(BaseSettings):
     )
     greenhouse_timeout_seconds: float = 20.0
 
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = (
+        "http://localhost:3000,https://wandilsonfilho.github.io"
+    )
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -60,11 +66,17 @@ class Settings(BaseSettings):
 
     @property
     def allowed_origins(self) -> list[str]:
-        return [
+        origins = [
             origin.strip()
             for origin in self.cors_origins.split(",")
             if origin.strip()
         ]
+        github_pages_origin = "https://wandilsonfilho.github.io"
+
+        if github_pages_origin not in origins:
+            origins.append(github_pages_origin)
+
+        return origins
 
 
 @lru_cache

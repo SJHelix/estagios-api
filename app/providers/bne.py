@@ -11,7 +11,7 @@ from app.config import get_settings
 from app.providers.base import ProviderError
 from app.providers.utils import (
     format_brl,
-    is_target_location,
+    is_allowed_location,
     join_text,
     matches_keywords,
     parse_date,
@@ -140,12 +140,27 @@ def normalize_job(
         else city or state
     )
 
-    if not is_target_location(
+    description = _description(raw)
+
+    if raw.get("Home_Office") is True:
+        modality = "remoto"
+
+    else:
+        modality = classify_modality(description or "")
+
+        if modality == "nao_informado":
+            modality = "presencial"
+
+    # O BNE informa home office explicitamente; essas vagas podem vir
+    # de qualquer cidade do Brasil. As demais continuam restritas à
+    # cidade-alvo (João Pessoa/PB).
+    if not is_allowed_location(
         city,
         state,
         location,
         target_city,
         target_state,
+        modality,
     ):
         return None
 
@@ -159,17 +174,6 @@ def normalize_job(
     company = str(
         raw.get("CompanyName") or ""
     ).strip() or None
-
-    description = _description(raw)
-
-    if raw.get("Home_Office") is True:
-        modality = "remoto"
-
-    else:
-        modality = classify_modality(description or "")
-
-        if modality == "nao_informado":
-            modality = "presencial"
 
     return {
         "source": "bne",
@@ -192,6 +196,27 @@ def normalize_job(
 class BneProvider:
     name = "bne"
 
+    async def _fetch_jobs(
+        self,
+        client: httpx.AsyncClient,
+        endpoint: str,
+        page: int,
+        extra_params: dict[str, str] | None = None,
+    ) -> list[dict[str, Any]]:
+        params = dict(extra_params or {})
+
+        if page > 1:
+            params["Page"] = str(page)
+
+        response = await client.get(
+            endpoint,
+            params=params or None,
+        )
+
+        response.raise_for_status()
+
+        return extract_jobs(response.text)
+
     async def search(
         self,
         keywords: str,
@@ -202,55 +227,93 @@ class BneProvider:
         if not settings.bne_enabled:
             return []
 
-        endpoint = (
-            f"{settings.bne_base_url.rstrip('/')}"
-            "/vagas-de-emprego-para-estagiario-em-joao-pessoa-pb"
-        )
+        base_url = settings.bne_base_url.rstrip("/")
 
-        params = {"Page": page} if page > 1 else None
+        endpoints: list[tuple[str, dict[str, str]]] = [
+            (
+                f"{base_url}"
+                "/vagas-de-emprego-para-estagiario-em-joao-pessoa-pb",
+                {},
+            ),
+        ]
 
-        try:
-            async with httpx.AsyncClient(
-                timeout=settings.bne_timeout_seconds,
-                headers={
-                    "User-Agent": USER_AGENT,
-                    "Accept-Language": "pt-BR,pt;q=0.9",
-                },
-                follow_redirects=True,
-            ) as client:
-                response = await client.get(
-                    endpoint,
-                    params=params,
+        # A vitrine nacional com HomeOffice=True devolve apenas vagas
+        # remotas, de qualquer cidade do Brasil.
+        if settings.bne_remote_enabled:
+            endpoints.append(
+                (
+                    f"{base_url}"
+                    "/vagas-de-emprego-para-estagiario/",
+                    {"HomeOffice": "True"},
                 )
+            )
 
-                response.raise_for_status()
-                page_html = response.text
+        raw_jobs: list[dict[str, Any]] = []
+        errors: list[str] = []
+        succeeded = 0
 
-        except httpx.TimeoutException as exc:
-            raise ProviderError(
-                "O BNE demorou demais para responder."
-            ) from exc
+        async with httpx.AsyncClient(
+            timeout=settings.bne_timeout_seconds,
+            headers={
+                "User-Agent": USER_AGENT,
+                "Accept-Language": "pt-BR,pt;q=0.9",
+            },
+            follow_redirects=True,
+        ) as client:
+            for endpoint, extra_params in endpoints:
+                try:
+                    raw_jobs.extend(
+                        await self._fetch_jobs(
+                            client,
+                            endpoint,
+                            page,
+                            extra_params,
+                        )
+                    )
+                    succeeded += 1
 
-        except httpx.HTTPStatusError as exc:
-            raise ProviderError(
-                f"O BNE retornou HTTP {exc.response.status_code}."
-            ) from exc
+                except ProviderError as exc:
+                    errors.append(str(exc))
 
-        except httpx.HTTPError as exc:
-            raise ProviderError(
-                "Não foi possível consultar o BNE."
-            ) from exc
+                except httpx.TimeoutException:
+                    errors.append(
+                        f"{endpoint}: tempo esgotado"
+                    )
+
+                except httpx.HTTPStatusError as exc:
+                    errors.append(
+                        f"{endpoint}: HTTP "
+                        f"{exc.response.status_code}"
+                    )
+
+                except httpx.HTTPError:
+                    errors.append(
+                        f"{endpoint}: falha de conexão"
+                    )
+
+        if not succeeded and errors:
+            raise ProviderError("; ".join(errors))
 
         jobs: list[dict[str, Any]] = []
+        seen: set[str] = set()
 
-        for item in extract_jobs(page_html):
+        for item in raw_jobs:
             job = normalize_job(
                 item,
                 settings.target_city,
                 settings.target_state,
             )
 
-            if job and matches_keywords(job, keywords):
+            if not job:
+                continue
+
+            source_id = job["source_id"]
+
+            if source_id in seen:
+                continue
+
+            if matches_keywords(job, keywords):
+                seen.add(source_id)
                 jobs.append(job)
 
         return jobs

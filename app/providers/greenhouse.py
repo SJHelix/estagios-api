@@ -6,7 +6,7 @@ from app.classification import classify_modality
 from app.config import get_settings
 from app.providers.base import ProviderError
 from app.providers.utils import (
-    is_target_location,
+    is_allowed_location,
     matches_keywords,
     parse_date,
     state_abbreviation,
@@ -80,33 +80,6 @@ def normalize_job(
 
     location = _location_name(raw)
 
-    if not is_target_location(
-        None,
-        None,
-        location,
-        target_city,
-        target_state,
-    ):
-        return None
-
-    city, state = _split_location(location)
-
-    city = city or target_city
-    state = state or target_state
-
-    if not is_target_location(
-        city,
-        state,
-        location,
-        target_city,
-        target_state,
-    ):
-        return None
-
-    company = str(
-        raw.get("company_name") or ""
-    ).strip() or board_token
-
     modality = classify_modality(
         f"{title} {location or ''}"
     )
@@ -115,6 +88,25 @@ def normalize_job(
     # indicação de home office/híbrido, tratamos como presencial.
     if modality == "nao_informado":
         modality = "presencial"
+
+    city, state = _split_location(location)
+
+    city = city or target_city
+    state = state or target_state
+
+    if not is_allowed_location(
+        city,
+        state,
+        location,
+        target_city,
+        target_state,
+        modality,
+    ):
+        return None
+
+    company = str(
+        raw.get("company_name") or ""
+    ).strip() or board_token
 
     return {
         "source": "greenhouse",

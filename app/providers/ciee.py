@@ -7,7 +7,7 @@ from app.config import get_settings
 from app.providers.base import ProviderError
 from app.providers.utils import (
     format_brl,
-    is_target_location,
+    is_allowed_location,
     join_text,
     matches_keywords,
     state_abbreviation,
@@ -96,12 +96,36 @@ def normalize_job(
 
     location = f"{city}, {state}" if city and state else city or state
 
-    if not is_target_location(
+    description = _description(raw)
+
+    remote_flag = any(
+        raw.get(key) is True
+        or str(raw.get(key) or "").strip().lower()
+        in {"true", "sim", "s", "1"}
+        for key in ("homeOffice", "remoto")
+    )
+    remote_metadata = " ".join(
+        str(raw.get(key) or "")
+        for key in ("modalidade",)
+    )
+    modality = classify_modality(
+        f"{description or ''} {remote_metadata} {'remoto' if remote_flag else ''}"
+    )
+
+    # A vitrine do CIEE informa o endereço da vaga; na ausência de
+    # indicação de home office, tratamos como presencial.
+    if modality == "nao_informado":
+        modality = "presencial"
+
+    # Vagas remotas podem vir de qualquer cidade do Brasil; as demais
+    # continuam restritas à cidade-alvo (João Pessoa/PB).
+    if not is_allowed_location(
         city,
         state,
         location,
         target_city,
         target_state,
+        modality,
     ):
         return None
 
@@ -120,15 +144,6 @@ def normalize_job(
     salary = format_brl(
         raw.get("bolsaAuxilio") or raw.get("salario")
     )
-
-    description = _description(raw)
-
-    modality = classify_modality(description or "")
-
-    # A vitrine do CIEE informa o endereço da vaga; na ausência de
-    # indicação de home office, tratamos como presencial.
-    if modality == "nao_informado":
-        modality = "presencial"
 
     return {
         "source": "ciee",

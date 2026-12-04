@@ -1,6 +1,7 @@
 # Estágios API
 
-API em FastAPI para coletar e consultar estágios **somente em João Pessoa/PB**.
+API em FastAPI para coletar e consultar estágios presenciais/híbridos em
+**João Pessoa/PB** e estágios **remotos de todo o Brasil**.
 
 ## Fontes de vagas
 
@@ -13,8 +14,9 @@ O Jooble foi removido do projeto.
 
 > O Greenhouse não possui diretório público de boards: cada empresa tem um
 > token próprio. O provider só consulta os tokens informados em
-> `GREENHOUSE_BOARDS`. Boards sem vagas em João Pessoa simplesmente não
-> retornam resultados.
+> `GREENHOUSE_BOARDS`. Vagas presenciais/híbridas fora de João Pessoa são
+> descartadas; vagas remotas são aceitas quando a localização indica uma UF
+> brasileira ou o Brasil.
 
 ### Data de publicação
 
@@ -24,14 +26,20 @@ A API pública do CIEE não expõe a data de publicação da vaga. Para preenche
 `created` também é usado. Vagas do CIEE permanecem com `published_at` nulo
 quando não há outra fonte para a mesma vaga.
 
-## Localização fixa
+## Regra de localização
 
-A coleta é limitada a:
+Para estágios presenciais ou híbridos, a coleta é limitada a:
 
 - Cidade: `João Pessoa`
 - UF: `PB`
 
-Esses valores podem ser alterados por `TARGET_CITY` e `TARGET_STATE`, mas o padrão já atende João Pessoa/PB.
+Vagas remotas podem ser de qualquer cidade/UF do Brasil. O BNE consulta a
+vitrine de estágio em João Pessoa e também a vitrine nacional com o filtro
+`HomeOffice=True`; as remotas nacionais e as vagas locais são consolidadas no
+banco. As demais fontes aplicam a mesma regra ao normalizar os resultados.
+
+`TARGET_CITY` e `TARGET_STATE` podem alterar a cidade usada para as vagas
+presenciais/híbridas.
 
 ## Configuração
 
@@ -53,7 +61,7 @@ PANEL_PASSWORD=uma-senha-forte
 Variáveis opcionais:
 
 ```env
-CORS_ORIGINS=http://localhost:3000
+CORS_ORIGINS=http://localhost:3000,https://wandilsonfilho.github.io
 
 # Chave do cookie de sessão do painel (se vazio, deriva da senha)
 PANEL_SESSION_SECRET=
@@ -128,9 +136,11 @@ sob demanda: nada é executado sem o clique no botão.
 
 ## Endpoints
 
-- `GET /vagas` — lista estágios salvos. Por padrão filtra João Pessoa.
+- `GET /vagas` — lista estágios salvos. Por padrão inclui presenciais/híbridos
+  de João Pessoa/PB e remotos de todo o Brasil.
 - `GET /vagas/{id}` — detalhe de uma vaga salva.
-- `GET /estatisticas` — totais por modalidade e área (somente João Pessoa).
+- `GET /estatisticas` — totais por modalidade e área com a mesma regra de
+  localização de `/vagas`.
 - `GET /fontes` — lista as fontes disponíveis/configuradas.
 - `POST /painel/buscar` — busca nas fontes e grava/atualiza. Requer sessão do painel; usado pelo formulário da interface.
 - `POST /admin/buscar` — busca nas fontes, grava/atualiza no banco e retorna as vagas encontradas. Requer `X-Admin-Token`.

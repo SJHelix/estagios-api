@@ -265,3 +265,30 @@ def is_target_location(
         return False
 
     return state_matches(state, location, target_state)
+
+
+def is_allowed_location(
+    city: str | None,
+    state: str | None,
+    location: str | None,
+    target_city: str,
+    target_state: str,
+    modality: str | None,
+) -> bool:
+    """Aceita qualquer vaga remota do Brasil; as demais ficam na cidade-alvo."""
+
+    if modality == "remoto":
+        normalized_state = state_abbreviation(state)
+        normalized_location = normalize(location or "")
+        return bool(
+            normalized_state in STATE_NAMES
+            or re.search(r"\b(brasil|brazil)\b", normalized_location)
+        )
+
+    return is_target_location(
+        city,
+        state,
+        location,
+        target_city,
+        target_state,
+    )

@@ -38,7 +38,7 @@ from app.database import Base, engine, get_db
 from app.models import Internship
 from app.providers import ProviderError, get_providers
 from app.providers.utils import (
-    is_target_location,
+    is_allowed_location,
     state_abbreviation,
 )
 
@@ -387,10 +387,13 @@ def list_internships(
     statement = select(Internship)
 
     if cidade:
+        # A cidade limita apenas presenciais/híbridos. Vagas remotas
+        # de qualquer lugar do Brasil continuam disponíveis.
         statement = statement.where(
             or_(
                 Internship.city.ilike(f"%{cidade}%"),
                 Internship.location.ilike(f"%{cidade}%"),
+                Internship.modality == "remoto",
             )
         )
 
@@ -476,6 +479,7 @@ def statistics(
         Internship.location.ilike(
             f"%{settings.target_city}%"
         ),
+        Internship.modality == "remoto",
     )
 
     total = db.scalar(
@@ -551,16 +555,6 @@ def _prepare_jobs(
 
         state_name = state_abbreviation(state_name)
 
-        if not is_target_location(
-            city,
-            state_name,
-            job.get("location"),
-            settings.target_city,
-            settings.target_state,
-        ):
-            skipped += 1
-            continue
-
         classification_text = " ".join(
             filter(
                 None,
@@ -572,13 +566,27 @@ def _prepare_jobs(
             )
         )
 
+        modality = job.get("modality")
+
+        if not modality or modality == "nao_informado":
+            modality = classify_modality(classification_text)
+
+        # Vagas remotas podem vir de qualquer cidade do Brasil. As
+        # presenciais/híbridas continuam restritas a João Pessoa/PB.
+        if not is_allowed_location(
+            city,
+            state_name,
+            job.get("location"),
+            settings.target_city,
+            settings.target_state,
+            modality,
+        ):
+            skipped += 1
+            continue
+
         job["city"] = city
         job["state"] = state_name
-
-        job["modality"] = (
-            job.get("modality")
-            or classify_modality(classification_text)
-        )
+        job["modality"] = modality
 
         area = (
             job.get("area")

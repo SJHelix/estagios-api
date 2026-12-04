@@ -19,6 +19,7 @@ from app.providers.greenhouse import (
 )
 from app.providers.utils import (
     format_brl,
+    is_allowed_location,
     is_target_location,
     state_abbreviation,
 )
@@ -79,6 +80,22 @@ def test_ciee_discards_job_from_another_city():
     assert job is None
 
 
+def test_ciee_accepts_remote_job_from_another_city():
+    job = normalize_ciee(
+        ciee_payload(
+            descricao="Vaga remota de contabilidade",
+            local={
+                "cidade": "São Paulo",
+                "uf": "SP",
+            },
+        )
+    )
+
+    assert job is not None
+    assert job["modality"] == "remoto"
+    assert job["city"] == "São Paulo"
+
+
 def test_matches_keywords_accepts_generic_term():
     job = normalize_ciee(ciee_payload())
 
@@ -112,6 +129,44 @@ def test_target_location_requires_joao_pessoa_pb():
         "João Pessoa",
         "PB",
     ) is True
+
+
+def test_allowed_location_accepts_remote_anywhere():
+    assert is_allowed_location(
+        "São Paulo",
+        "SP",
+        "São Paulo, SP",
+        "João Pessoa",
+        "PB",
+        "remoto",
+    ) is True
+
+    assert is_allowed_location(
+        "São Paulo",
+        "SP",
+        "São Paulo, SP",
+        "João Pessoa",
+        "PB",
+        "presencial",
+    ) is False
+
+    assert is_allowed_location(
+        None,
+        None,
+        "Remote, Brazil",
+        "João Pessoa",
+        "PB",
+        "remoto",
+    ) is True
+
+    assert is_allowed_location(
+        None,
+        None,
+        "Remote, United States",
+        "João Pessoa",
+        "PB",
+        "remoto",
+    ) is False
 
 
 def test_normalize_adzuna_job():
@@ -229,6 +284,21 @@ def test_bne_discards_job_from_another_city():
     )
 
     assert job is None
+
+
+def test_bne_accepts_remote_job_from_another_city():
+    job = normalize_bne(
+        bne_payload(
+            City={"Name": "São Paulo"},
+            StateAbbreviation="SP",
+            Home_Office=True,
+        )
+    )
+
+    assert job is not None
+    assert job["modality"] == "remoto"
+    assert job["city"] == "São Paulo"
+    assert job["state"] == "SP"
 
 
 def greenhouse_payload(**overrides):

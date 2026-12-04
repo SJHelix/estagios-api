@@ -6,9 +6,10 @@ import httpx
 
 from app.config import get_settings
 from app.providers.base import ProviderError
+from app.classification import classify_modality
 from app.providers.utils import (
     format_brl,
-    is_target_location,
+    is_allowed_location,
     normalize,
     parse_date,
 )
@@ -63,13 +64,24 @@ def normalize_job(
         return None
 
     location = _location_name(raw)
+    description = str(
+        raw.get("description") or ""
+    ).strip() or None
 
-    if not is_target_location(
+    modality = classify_modality(
+        f"{title} {location or ''} {description or ''}"
+    )
+
+    if modality == "nao_informado":
+        modality = "presencial"
+
+    if not is_allowed_location(
         None,
         None,
         location,
         target_city,
         target_state,
+        modality,
     ):
         return None
 
@@ -98,9 +110,8 @@ def normalize_job(
         "location": location[:255] if location else None,
         "city": target_city[:120],
         "state": target_state[:80],
-        "description": str(
-            raw.get("description") or ""
-        ).strip() or None,
+        "modality": modality,
+        "description": description,
         "salary": _salary(raw),
         "url": url,
         "published_at": parse_date(raw.get("created")),
