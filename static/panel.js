@@ -14,6 +14,7 @@ const els = {
       refreshBtn: document.getElementById("refresh-btn"),
       sourceSearch: document.getElementById("source-search"),
       sourceKeyword: document.getElementById("source-keyword"),
+      sourcePage: document.getElementById("source-page"),
       sourceOptions: document.getElementById("source-options"),
       sourceSearchBtn: document.getElementById("source-search-btn"),
       sourceSearchStatus: document.getElementById("source-search-status"),
@@ -300,6 +301,17 @@ const els = {
         return;
       }
 
+      const page = Number.parseInt(els.sourcePage.value, 10);
+
+      if (!Number.isInteger(page) || page < 1 || page > 100) {
+        setSearchStatus(
+          "Informe uma página entre 1 e 100.",
+          "error"
+        );
+        els.sourcePage.focus();
+        return;
+      }
+
       const boxes = Array.from(
         els.sourceOptions.querySelectorAll('input[name="source"]')
       );
@@ -317,7 +329,7 @@ const els = {
 
       const payload = {
         keywords: keyword,
-        page: 1,
+        page,
       };
 
       if (sources.length) {
@@ -342,6 +354,7 @@ const els = {
 
         const summary = [
           result.message,
+          `página: ${page}`,
           `Recebidas: ${result.received ?? 0}`,
           `novas: ${result.inserted ?? 0}`,
           `atualizadas: ${result.updated ?? 0}`,
