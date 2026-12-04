@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Entrar — Painel de Estágios</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-2: #0d1524;
+      --card: rgba(255, 255, 255, 0.045);
+      --border: rgba(255, 255, 255, 0.10);
+      --text: #e8eefc;
+      --muted: #93a2bd;
+      --accent: #34d399;
+      --accent-2: #38bdf8;
+      --danger: #f87171;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { min-height: 100%; }
+
+    body {
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+        Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(1100px 600px at 10% -10%, rgba(52, 211, 153, 0.14), transparent 60%),
+        radial-gradient(900px 500px at 100% 0%, rgba(56, 189, 248, 0.13), transparent 55%),
+        linear-gradient(180deg, var(--bg), var(--bg-2) 70%, var(--bg));
+      min-height: 100vh;
+    }
+
+    .login-card {
+      width: min(420px, 100%);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 32px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    .icon {
+      width: 46px;
+      height: 46px;
+      display: grid;
+      place-items: center;
+      border-radius: 13px;
+      margin-bottom: 18px;
+      background: linear-gradient(135deg, rgba(52, 211, 153, 0.20), rgba(56, 189, 248, 0.18));
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      color: var(--accent);
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.45rem;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    form { display: grid; gap: 8px; }
+
+    label {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    input {
+      width: 100%;
+      font: inherit;
+      color: var(--text);
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 12px 13px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    input:focus {
+      border-color: rgba(52, 211, 153, 0.6);
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.12);
+    }
+
+    button {
+      margin-top: 16px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      color: #032019;
+      background: linear-gradient(135deg, #34d399, #22d3ee);
+      border: none;
+      border-radius: 11px;
+      padding: 12px 16px;
+      transition: filter 0.15s, transform 0.12s;
+    }
+
+    button:hover { filter: brightness(1.08); }
+    button:active { transform: translateY(1px); }
+
+    .error {
+      margin: 0 0 4px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      background: rgba(248, 113, 113, 0.10);
+      color: var(--danger);
+      font-size: 0.86rem;
+    }
+
+    .footnote {
+      margin: 20px 0 0;
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-align: center;
+    }
+
+    .footnote a { color: var(--accent-2); text-decoration: none; }
+    .footnote a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main class="login-card">
+    <div class="icon" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="2" stroke-linecap="round"
+        stroke-linejoin="round">
+        <rect x="4" y="10" width="16" height="11" rx="2"></rect>
+        <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+      </svg>
+    </div>
+
+    <h1>Painel de Estágios</h1>
+    <p class="subtitle">
+      Acesso restrito. Entre com o usuário e a senha configurados no servidor.
+    </p>
+
+    <form method="post" action="/painel/login">
+      <!--ERRO-->
+
+      <label for="username">Usuário</label>
+      <input
+        id="username"
+        name="username"
+        type="text"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+        autofocus
+      />
+
+      <label for="password">Senha</label>
+      <input
+        id="password"
+        name="password"
+        type="password"
+        autocomplete="current-password"
+        required
+      />
+
+      <button type="submit">Entrar</button>
+    </form>
+
+    <p class="footnote">
+      <a href="/docs">Documentação da API</a>
+    </p>
+  </main>
+</body>
+</html>

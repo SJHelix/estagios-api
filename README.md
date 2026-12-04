@@ -55,14 +55,18 @@ Variáveis opcionais:
 ```env
 CORS_ORIGINS=http://localhost:3000
 
+# Chave do cookie de sessão do painel (se vazio, deriva da senha)
+PANEL_SESSION_SECRET=
+
 # Adzuna (opcional)
 ADZUNA_APP_ID=
 ADZUNA_APP_KEY=
 ```
 
-> `PANEL_USER` e `PANEL_PASSWORD` protegem o painel por HTTP Basic. Se
-> qualquer uma delas estiver vazia, o painel responde **503** em vez de abrir
-> sem proteção. No Render, defina as duas em **Environment** e faça o deploy.
+> `PANEL_USER` e `PANEL_PASSWORD` protegem o painel por formulário de login.
+> Se qualquer uma delas estiver vazia, o painel responde **503** em vez de
+> abrir sem proteção. No Render, defina as duas em **Environment** e faça o
+> deploy.
 
 ## Executar
 
@@ -76,18 +80,27 @@ Documentação interativa: `http://localhost:8000/docs`
 Painel de teste: `http://localhost:8000/painel`
 
 O painel mostra o status da API (com spinner de "acordando" para serviços em
-sleep), estatísticas, vagas com filtros e detalhes das vagas.
+sleep), estatísticas, vagas com filtros, detalhes das vagas e uma área para
+pesquisar nas fontes externas.
 
 ### Login do painel
 
-O painel (`/`, `/painel` e `/index.html` no navegador) pede usuário e senha
-via HTTP Basic, usando `PANEL_USER` e `PANEL_PASSWORD`. O navegador abre a
-janela de login automaticamente.
+O painel (`/`, `/painel` e `/index.html` no navegador) abre uma tela de login
+com usuário e senha, usando `PANEL_USER` e `PANEL_PASSWORD`. Após o login, o
+servidor grava um cookie de sessão **HttpOnly**, assinado com HMAC, válido por
+12 horas. O botão **Sair** no topo do painel encerra a sessão.
+
+A assinatura usa `PANEL_SESSION_SECRET` quando configurado. Se ficar vazio, a
+chave é derivada de `PANEL_PASSWORD`; nesse caso, trocar a senha invalida as
+sessões existentes.
 
 Acesso via `curl`:
 
 ```bash
-curl -u admin:uma-senha-forte http://localhost:8000/painel
+curl -c cookies.txt -X POST http://localhost:8000/painel/login \
+  -d 'username=admin&password=uma-senha-forte'
+
+curl -b cookies.txt http://localhost:8000/painel
 ```
 
 O `GET /` continua público para clientes de API: sem `Accept: text/html`,
@@ -96,17 +109,36 @@ leitura (`/vagas`, `/estatisticas`, `/fontes`) e as rotas admin continuam
 com o comportamento anterior; as rotas admin seguem exigindo
 `X-Admin-Token`.
 
+### Pesquisar nas fontes pelo painel
+
+Depois do login, o painel tem a seção **Pesquisar nas fontes**:
+
+1. Digite a palavra-chave.
+2. Marque as fontes desejadas (CIEE, BNE etc.).
+3. Clique em **Buscar e atualizar**.
+
+O painel chama `POST /painel/buscar`, autenticado pela **sessão do painel**
+(não precisa informar o `X-Admin-Token` no navegador). A rota usa a mesma
+lógica do `/admin/buscar`: consulta as fontes, grava/atualiza o banco e
+devolve as vagas encontradas. Depois a lista e as estatísticas são
+recarregadas automaticamente.
+
+Se a sessão expirar, o painel volta para a tela de login. A coleta continua
+sob demanda: nada é executado sem o clique no botão.
+
 ## Endpoints
 
 - `GET /vagas` — lista estágios salvos. Por padrão filtra João Pessoa.
 - `GET /vagas/{id}` — detalhe de uma vaga salva.
 - `GET /estatisticas` — totais por modalidade e área (somente João Pessoa).
 - `GET /fontes` — lista as fontes disponíveis/configuradas.
+- `POST /painel/buscar` — busca nas fontes e grava/atualiza. Requer sessão do painel; usado pelo formulário da interface.
 - `POST /admin/buscar` — busca nas fontes, grava/atualiza no banco e retorna as vagas encontradas. Requer `X-Admin-Token`.
 - `POST /admin/importar` — mesma busca/gravação, mas retorna apenas os contadores. Requer `X-Admin-Token`.
 
-A busca acontece **somente quando você chama** `/admin/buscar` ou
-`/admin/importar`. Não há coleta automática nem agendamento.
+A busca acontece **somente quando você chama** `/painel/buscar`,
+`/admin/buscar` ou `/admin/importar`. Não há coleta automática nem
+agendamento.
 
 ### Fontes disponíveis
 

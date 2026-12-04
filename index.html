@@ -98,6 +98,22 @@
 
     .status.offline .dot { background: var(--danger); }
 
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hero-actions form { margin: 0; }
+
+    button.ghost {
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 13px;
+      font-size: 0.85rem;
+    }
+
     .config-bar {
       display: flex;
       gap: 10px;
@@ -231,6 +247,53 @@
       .filters { grid-template-columns: 1fr 1fr; }
       .filters .wide { grid-column: 1 / -1; }
     }
+
+    .panel .hint {
+      margin: -4px 0 14px;
+      color: var(--muted);
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
+
+    .source-search { display: grid; gap: 12px; }
+
+    .source-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .source-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      font-size: 0.86rem;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .source-check input { accent-color: var(--accent); }
+
+    .source-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .search-status {
+      color: var(--muted);
+      font-size: 0.86rem;
+      line-height: 1.4;
+    }
+
+    .search-status.success { color: var(--accent); }
+    .search-status.error { color: var(--danger); }
 
     .jobs {
       display: grid;
@@ -580,9 +643,14 @@
         <h1>Painel de Estágios — João Pessoa</h1>
         <p>Teste da API: saúde, estatísticas, vagas e detalhes.</p>
       </div>
-      <div class="status checking" id="status">
-        <span class="dot"></span>
-        <span id="status-text">Verificando...</span>
+      <div class="hero-actions">
+        <div class="status checking" id="status">
+          <span class="dot"></span>
+          <span id="status-text">Verificando...</span>
+        </div>
+        <form method="post" action="/painel/logout">
+          <button class="ghost" type="submit">Sair</button>
+        </form>
       </div>
     </header>
 
@@ -620,6 +688,29 @@
     </section>
 
     <section class="panel">
+      <h2>Pesquisar nas fontes</h2>
+      <p class="hint">
+        Consulta as fontes externas, grava as novidades no banco e atualiza a
+        lista. A coleta só acontece quando você clica em
+        <strong>Buscar e atualizar</strong>.
+      </p>
+      <form class="source-search" id="source-search">
+        <input class="wide" id="source-keyword" type="search"
+          placeholder="Palavra-chave (ex.: direito, administração)"
+          value="estágio" />
+        <div class="source-options" id="source-options">
+          <span class="chip">Carregando fontes...</span>
+        </div>
+        <div class="source-actions">
+          <button class="primary" type="submit" id="source-search-btn">
+            Buscar e atualizar
+          </button>
+          <span class="search-status" id="source-search-status"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
       <h2>Filtros</h2>
       <form class="filters" id="filters">
         <input class="wide" id="search-input" type="search"
@@ -648,7 +739,8 @@
 
     <p class="footer">
       Endpoints usados: <strong>/health</strong>, <strong>/estatisticas</strong>,
-      <strong>/vagas</strong> e <strong>/vagas/&#123;id&#125;</strong>.
+      <strong>/vagas</strong>, <strong>/vagas/&#123;id&#125;</strong>,
+      <strong>/fontes</strong> e <strong>/painel/buscar</strong>.
       Se abrir este arquivo direto no navegador, informe a URL da API.
     </p>
   </div>
@@ -684,6 +776,11 @@
       baseInput: document.getElementById("base-input"),
       connectBtn: document.getElementById("connect-btn"),
       refreshBtn: document.getElementById("refresh-btn"),
+      sourceSearch: document.getElementById("source-search"),
+      sourceKeyword: document.getElementById("source-keyword"),
+      sourceOptions: document.getElementById("source-options"),
+      sourceSearchBtn: document.getElementById("source-search-btn"),
+      sourceSearchStatus: document.getElementById("source-search-status"),
       statTotal: document.getElementById("stat-total"),
       statPresencial: document.getElementById("stat-presencial"),
       statRemoto: document.getElementById("stat-remoto"),
@@ -772,6 +869,23 @@
         .replace(/^\w/, (c) => c.toUpperCase());
     }
 
+    function sourceLabel(value) {
+      const labels = {
+        ciee: "CIEE",
+        bne: "BNE",
+        adzuna: "Adzuna",
+        greenhouse: "Greenhouse",
+      };
+
+      return labels[value] || labelize(value);
+    }
+
+    function setSearchStatus(text, kind = "") {
+      els.sourceSearchStatus.textContent = text;
+      els.sourceSearchStatus.className =
+        `search-status ${kind}`.trim();
+    }
+
     function showToast(message, type = "") {
       els.toast.textContent = message;
       els.toast.className = `toast show ${type}`.trim();
@@ -838,7 +952,9 @@
             // mantém a mensagem HTTP
           }
 
-          throw new Error(message);
+          const error = new Error(message);
+          error.status = response.status;
+          throw error;
         }
 
         return await response.json();
@@ -883,7 +999,7 @@
           state.connected = true;
           setStatus("online", "Online");
           hideOverlay();
-          await loadAll();
+          await Promise.allSettled([loadAll(), loadSources()]);
           return;
         } catch (error) {
           if (runId !== connectToken) return;
@@ -903,6 +1019,119 @@
 
     async function loadAll() {
       await Promise.allSettled([loadStats(), loadJobs()]);
+    }
+
+    async function loadSources() {
+      els.sourceOptions.innerHTML =
+        `<span class="chip">Carregando fontes...</span>`;
+
+      try {
+        const data = await apiFetch("/fontes");
+        const sources = data.fontes || [];
+
+        if (!sources.length) {
+          els.sourceOptions.innerHTML =
+            `<span class="chip">Nenhuma fonte disponível.</span>`;
+          return;
+        }
+
+        els.sourceOptions.innerHTML = sources.map((source) => `
+          <label class="source-check">
+            <input type="checkbox" name="source"
+              value="${escapeHtml(source)}" checked />
+            ${escapeHtml(sourceLabel(source))}
+          </label>
+        `).join("");
+      } catch (error) {
+        els.sourceOptions.innerHTML = `
+          <span class="chip">
+            Erro ao carregar fontes: ${escapeHtml(error.message)}
+          </span>
+        `;
+      }
+    }
+
+    async function searchSources(event) {
+      event.preventDefault();
+
+      const keyword = els.sourceKeyword.value.trim();
+
+      if (keyword.length < 2) {
+        setSearchStatus(
+          "Informe uma palavra-chave com pelo menos 2 caracteres.",
+          "error"
+        );
+        return;
+      }
+
+      const boxes = Array.from(
+        els.sourceOptions.querySelectorAll('input[name="source"]')
+      );
+      const sources = boxes
+        .filter((box) => box.checked)
+        .map((box) => box.value);
+
+      if (boxes.length && !sources.length) {
+        setSearchStatus(
+          "Selecione ao menos uma fonte para buscar.",
+          "error"
+        );
+        return;
+      }
+
+      const payload = {
+        keywords: keyword,
+        page: 1,
+      };
+
+      if (sources.length) {
+        payload.sources = sources;
+      }
+
+      els.sourceSearchBtn.disabled = true;
+      els.sourceSearchBtn.textContent = "Buscando...";
+      setSearchStatus(
+        "Consultando as fontes e atualizando o banco..."
+      );
+
+      try {
+        const result = await apiFetch("/painel/buscar", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+          timeout: 180000,
+        });
+
+        const summary = [
+          result.message,
+          `Recebidas: ${result.received ?? 0}`,
+          `novas: ${result.inserted ?? 0}`,
+          `atualizadas: ${result.updated ?? 0}`,
+          `ignoradas: ${result.skipped ?? 0}`,
+        ].join(" ");
+
+        setSearchStatus(
+          summary,
+          result.errors && result.errors.length ? "error" : "success"
+        );
+        showToast("Busca concluída.", "success");
+
+        state.page = 1;
+        await loadAll();
+      } catch (error) {
+        if (error.status === 401) {
+          window.location.href = "/painel";
+          return;
+        }
+
+        setSearchStatus(error.message, "error");
+        showToast("Não foi possível buscar nas fontes.", "error");
+      } finally {
+        els.sourceSearchBtn.disabled = false;
+        els.sourceSearchBtn.textContent = "Buscar e atualizar";
+      }
     }
 
     async function loadStats() {
@@ -1108,11 +1337,13 @@
         return;
       }
 
-      loadAll();
+      Promise.allSettled([loadAll(), loadSources()]);
       showToast("Dados atualizados.", "success");
     });
 
     els.retryBtn.addEventListener("click", connect);
+
+    els.sourceSearch.addEventListener("submit", searchSources);
 
     els.filters.addEventListener("submit", (event) => {
       event.preventDefault();

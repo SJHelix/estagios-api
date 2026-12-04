@@ -1,10 +1,14 @@
 import base64
+import hashlib
 import hmac
+import json
 import math
+import time
 
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import parse_qs
 
 from fastapi import (
     Depends,
@@ -17,7 +21,7 @@ from fastapi import (
 )
 
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -55,6 +59,7 @@ async def lifespan(_: FastAPI):
 settings = get_settings()
 
 INDEX_FILE = Path(__file__).resolve().parent.parent / "index.html"
+LOGIN_FILE = Path(__file__).resolve().parent.parent / "login.html"
 
 app = FastAPI(
     title="Estágios API",
@@ -77,22 +82,16 @@ if settings.allowed_origins:
     )
 
 
-PANEL_REALM = 'Basic realm="Painel Estagios API"'
+PANEL_SESSION_COOKIE = "estagios_panel_session"
+PANEL_SESSION_MAX_AGE = 12 * 60 * 60  # 12 horas
 
 
-def _panel_unauthorized() -> HTTPException:
-    return HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Usuário ou senha do painel inválidos.",
-        headers={"WWW-Authenticate": PANEL_REALM},
-    )
+def _panel_is_configured() -> bool:
+    return bool(settings.panel_user and settings.panel_password)
 
 
-def _require_panel_auth(request: Request) -> None:
-    user = settings.panel_user
-    password = settings.panel_password
-
-    if not user or not password:
+def _require_panel_configured() -> None:
+    if not _panel_is_configured():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
@@ -101,37 +100,120 @@ def _require_panel_auth(request: Request) -> None:
             ),
         )
 
-    scheme, _, value = request.headers.get(
-        "authorization",
-        "",
-    ).partition(" ")
 
-    if scheme.lower() != "basic" or not value:
-        raise _panel_unauthorized()
+def _panel_secret() -> bytes:
+    configured = settings.panel_session_secret.strip()
+
+    if configured:
+        return configured.encode("utf-8")
+
+    # Sem segredo dedicado, deriva da senha.
+    # Trocar a senha invalida todas as sessões existentes.
+    return hashlib.sha256(
+        f"panel:{settings.panel_password}".encode("utf-8")
+    ).digest()
+
+
+def _session_signature(payload: str) -> str:
+    return hmac.new(
+        _panel_secret(),
+        payload.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _create_panel_session(username: str) -> str:
+    payload = base64.urlsafe_b64encode(
+        json.dumps(
+            {
+                "u": username,
+                "exp": int(time.time()) + PANEL_SESSION_MAX_AGE,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).decode("ascii").rstrip("=")
+
+    return f"{payload}.{_session_signature(payload)}"
+
+
+def _panel_authenticated(request: Request) -> bool:
+    token = request.cookies.get(PANEL_SESSION_COOKIE)
+
+    if not token or "." not in token:
+        return False
+
+    payload, _, signature = token.rpartition(".")
 
     try:
-        decoded = base64.b64decode(
-            value,
-            validate=True,
-        ).decode("utf-8")
+        signature_ok = hmac.compare_digest(
+            signature,
+            _session_signature(payload),
+        )
 
-    except ValueError as exc:
-        raise _panel_unauthorized() from exc
+    except (TypeError, ValueError):
+        return False
 
-    username, separator, supplied_password = decoded.partition(":")
+    if not signature_ok:
+        return False
 
-    if not separator:
-        raise _panel_unauthorized()
+    try:
+        data = json.loads(
+            base64.urlsafe_b64decode(
+                payload + "=" * (-len(payload) % 4)
+            )
+        )
 
-    # Compara sempre os dois campos para não vazar qual deles falhou.
-    user_ok = hmac.compare_digest(username, user)
-    password_ok = hmac.compare_digest(
-        supplied_password,
-        password,
+    except ValueError:
+        return False
+
+    if not isinstance(data, dict):
+        return False
+
+    if data.get("u") != settings.panel_user:
+        return False
+
+    try:
+        expires = int(data.get("exp", 0))
+    except (TypeError, ValueError):
+        return False
+
+    return expires > int(time.time())
+
+
+def _cookie_is_secure(request: Request) -> bool:
+    forwarded = request.headers.get(
+        "x-forwarded-proto",
+        "",
+    ).split(",")[0].strip().lower()
+
+    return forwarded == "https" or request.url.scheme == "https"
+
+
+def _login_page(
+    error: str | None = None,
+    status_code: int = status.HTTP_200_OK,
+) -> HTMLResponse:
+    if not LOGIN_FILE.exists():
+        raise HTTPException(
+            status_code=500,
+            detail="login.html não encontrado.",
+        )
+
+    content = LOGIN_FILE.read_text(encoding="utf-8")
+
+    if error:
+        error_html = (
+            '<p class="error" role="alert">'
+            + error
+            + "</p>"
+        )
+    else:
+        error_html = ""
+
+    return HTMLResponse(
+        content.replace("<!--ERRO-->", error_html),
+        status_code=status_code,
     )
-
-    if not (user_ok and password_ok):
-        raise _panel_unauthorized()
 
 
 @app.get("/", tags=["Geral"])
@@ -161,7 +243,10 @@ def root(request: Request):
     include_in_schema=False,
 )
 def dashboard(request: Request):
-    _require_panel_auth(request)
+    _require_panel_configured()
+
+    if not _panel_authenticated(request):
+        return _login_page()
 
     if not INDEX_FILE.exists():
         raise HTTPException(
@@ -171,6 +256,98 @@ def dashboard(request: Request):
 
     return HTMLResponse(
         INDEX_FILE.read_text(encoding="utf-8")
+    )
+
+
+@app.post("/painel/login", include_in_schema=False)
+async def panel_login(request: Request):
+    _require_panel_configured()
+
+    try:
+        body = (await request.body()).decode("utf-8")
+
+    except UnicodeDecodeError:
+        body = ""
+
+    form = parse_qs(body, keep_blank_values=True)
+
+    username = (form.get("username") or [""])[0]
+    password = (form.get("password") or [""])[0]
+
+    # Compara sempre os dois campos para não vazar qual deles falhou.
+    user_ok = hmac.compare_digest(
+        username.encode("utf-8"),
+        settings.panel_user.encode("utf-8"),
+    )
+    password_ok = hmac.compare_digest(
+        password.encode("utf-8"),
+        settings.panel_password.encode("utf-8"),
+    )
+
+    if not (user_ok and password_ok):
+        return _login_page(
+            "Usuário ou senha inválidos.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    response = RedirectResponse(
+        url="/painel",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+    response.set_cookie(
+        key=PANEL_SESSION_COOKIE,
+        value=_create_panel_session(username),
+        max_age=PANEL_SESSION_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=_cookie_is_secure(request),
+        path="/",
+    )
+
+    return response
+
+
+@app.post("/painel/logout", include_in_schema=False)
+def panel_logout():
+    response = RedirectResponse(
+        url="/painel",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+    response.delete_cookie(
+        key=PANEL_SESSION_COOKIE,
+        path="/",
+    )
+
+    return response
+
+
+@app.post(
+    "/painel/buscar",
+    response_model=SyncResult,
+    include_in_schema=False,
+)
+async def panel_search(
+    payload: ImportRequest,
+    db: Annotated[Session, Depends(get_db)],
+    request: Request,
+):
+    _require_panel_configured()
+
+    if not _panel_authenticated(request):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=(
+                "Sessão do painel expirada. Entre novamente."
+            ),
+        )
+
+    return await _sync_jobs(
+        db,
+        payload.keywords,
+        payload.page,
+        payload.sources,
     )
 
 

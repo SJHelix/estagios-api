@@ -7,9 +7,12 @@ class Settings(BaseSettings):
     database_url: str
     admin_token: str
 
-    # Painel - protegido por HTTP Basic. Defina no ambiente do deploy.
+    # Painel - login por formulário com sessão em cookie assinado.
     panel_user: str = ""
     panel_password: str = ""
+
+    # Opcional. Se vazio, a assinatura da sessão é derivada da senha.
+    panel_session_secret: str = ""
 
     # Localização fixa da busca. A API só coleta estágios nessa cidade/UF.
     target_city: str = "João Pessoa"
